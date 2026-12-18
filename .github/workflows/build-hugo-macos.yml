@@ -1,0 +1,83 @@
+name: Build Hugo macOS binaries (tar.gz only)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      hugo_version:
+        description: 'Hugo version to build (e.g. v0.172.0)'
+        required: true
+        type: string
+        default: 'v0.172.0'
+
+permissions:
+  contents: write
+
+env:
+  HUGO_VERSION: ${{ inputs.hugo_version || 'v0.172.0' }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: amd64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+
+      - name: Verify tag matches version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "$GITHUB_REF_NAME" = "$HUGO_VERSION"
+
+      - name: Clone Hugo source
+        run: git clone --depth 1 --branch "$HUGO_VERSION" https://github.com/gohugoio/hugo.git src
+
+      - name: Build ${{ matrix.arch }}
+        run: |
+          mkdir -p out
+          cd src
+          CGO_ENABLED=0 GOOS=darwin GOARCH=${{ matrix.arch }} go build \
+            -trimpath -ldflags="-s -w" -o ../out/hugo .
+
+      - name: Package tar.gz
+        run: |
+          cd out
+          cp ../src/LICENSE ../src/README.md .
+          VER="${HUGO_VERSION#v}"
+          tar -czf "hugo_${VER}_darwin-${{ matrix.arch }}.tar.gz" hugo LICENSE README.md
+          shasum -a 256 "hugo_${VER}_darwin-${{ matrix.arch }}.tar.gz" > "sha256sums_${{ matrix.arch }}.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hugo-macos-${{ matrix.arch }}
+          path: |
+            out/*.tar.gz
+            out/*.txt
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.HUGO_VERSION }}
+          files: |
+            dist/*.tar.gz
+            dist/*.txt
+          generate_release_notes: true
