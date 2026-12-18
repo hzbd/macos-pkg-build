@@ -7,16 +7,16 @@ on:
   workflow_dispatch:
     inputs:
       hugo_version:
-        description: 'Hugo version to build (e.g. v0.172.0)'
+        description: 'Hugo version to build (e.g. v0.172.3)'
         required: true
         type: string
-        default: 'v0.172.0'
+        default: 'v0.172.3'
 
 permissions:
   contents: write
 
 env:
-  HUGO_VERSION: ${{ inputs.hugo_version || 'v0.172.0' }}
+  HUGO_VERSION: ${{ inputs.hugo_version || 'v0.172.3' }}
 
 jobs:
   build:
